@@ -1,11 +1,18 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
-import vercel from '@astrojs/vercel';
+import node from '@astrojs/node';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  site: 'https://xn--parroquiachrbelbarranquilla-6hc.com',
+  security: {
+    allowedDomains: [
+      { hostname: 'xn--parroquiachrbelbarranquilla-6hc.com', protocol: 'https' },
+      { hostname: 'adminig.xn--parroquiachrbelbarranquilla-6hc.com', protocol: 'https' },
+    ],
+  },
   output: 'server',
-  adapter: vercel(),
+  adapter: node({ mode: 'standalone' }),
 
   vite: {
     plugins: [tailwindcss()],

@@ -97,32 +97,34 @@ export const POST: APIRoute = async ({ request, redirect, url }) => {
     created_at: new Date().toISOString(),
   };
 
+  const client = getPublicSupabaseClient();
+  const { error: insertError } = await client.from('service_requests').insert({
+    servicio_slug: payload.servicio_slug,
+    servicio_nombre: payload.servicio_nombre,
+    tipo_peticion: payload.tipo_peticion,
+    nombre_solicitante: payload.nombre_solicitante,
+    email: payload.email,
+    telefono: payload.telefono,
+    fecha_preferida: payload.fecha_preferida,
+    mensaje: payload.mensaje,
+    consentimiento: true,
+  });
+
+  if (insertError) {
+    console.error('[api/peticiones] Error guardando solicitud:', insertError.code);
+    if (acceptsJson) {
+      return new Response(JSON.stringify({ ok: false, error: 'No pudimos guardar tu solicitud. Intenta de nuevo más tarde.' }), {
+        status: 503, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return redirect('/peticiones?estado=error', 303);
+  }
+
   const settings = await getSiteSettings();
   const notifyResult = await sendRequestToGmail(payload, {
     targetGmail: settings.notificationGmail,
     webhookUrl: settings.gmailWebhookUrl,
   });
-
-  const client = getPublicSupabaseClient();
-  if (client) {
-    try {
-      await client.from('service_requests').insert({
-        servicio_slug: payload.servicio_slug,
-        servicio_nombre: payload.servicio_nombre,
-        tipo_peticion: payload.tipo_peticion,
-        nombre_solicitante: payload.nombre_solicitante,
-        email: payload.email,
-        telefono: payload.telefono,
-        fecha_preferida: payload.fecha_preferida,
-        mensaje: payload.mensaje,
-        consentimiento: true,
-        notificado_gmail: notifyResult.sent,
-        notificado_en: notifyResult.sent ? new Date().toISOString() : null,
-      });
-    } catch (err) {
-      console.error('[api/peticiones] No se pudo insertar en Supabase:', err);
-    }
-  }
 
   const gmailFallbackUrl = buildGmailComposeUrl(
     settings.notificationGmail,

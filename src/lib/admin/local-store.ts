@@ -714,6 +714,11 @@ function wrapStorageBucket(bucket: string, remoteBucket: any) {
 }
 
 export function wrapWithHybridFallback(client: SupabaseClient | null): SupabaseClient {
+  // Production must never acknowledge writes stored only in process memory.
+  if (import.meta.env.PROD) {
+    if (!client) throw new Error('Supabase no está disponible. Intenta de nuevo más tarde.');
+    return client;
+  }
   const target = (client ?? {}) as SupabaseClient;
 
   return new Proxy(target, {

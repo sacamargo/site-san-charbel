@@ -109,7 +109,7 @@ if (Astro.request.method === 'POST') {
         errorMsg = rateLimit.allowed ? 'credenciales' : 'bloqueado';
       } else {
         clearLoginAttempts(ip);
-        Astro.cookies.set(MASTER_SESSION_COOKIE, createMasterSessionToken(email), {
+        if (!import.meta.env.PROD) Astro.cookies.set(MASTER_SESSION_COOKIE, createMasterSessionToken(email), {
           path: '/',
           httpOnly: true,
           sameSite: 'lax',

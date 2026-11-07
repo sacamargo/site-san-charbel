@@ -58,6 +58,7 @@ export function createSupabaseServerClient({
           cookies.set(name, value, {
             ...options,
             path: options?.path ?? '/',
+            httpOnly: true,
             sameSite: (options?.sameSite as 'lax' | 'strict' | 'none') ?? 'lax',
             secure: options?.secure ?? isHttps,
             ...(cookieDomain ? { domain: cookieDomain } : {}),
