@@ -50,7 +50,10 @@ if (Astro.request.method === 'POST') {
     errorMsg = 'bloqueado';
   } else {
     const form = await Astro.request.formData();
-    const email = String(form.get('email') ?? '').trim().toLowerCase();
+    const identifier = String(form.get('email') ?? '').trim().toLowerCase();
+    const email = identifier === 'admin'
+      ? (process.env.ADMIN_LOGIN_EMAIL?.trim().toLowerCase() || '')
+      : identifier;
     const password = String(form.get('password') ?? '');
     const formNext = sanitizeNextPath(String(form.get('next') ?? nextPath));
 
@@ -125,7 +128,7 @@ if (Astro.request.method === 'POST') {
 const minutosEspera = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds / 60));
 
 const mensajes: Record<string, string> = {
-  credenciales: 'El correo o la contraseña no son correctos. Verifica tus datos e inténtalo de nuevo.',
+  credenciales: 'El usuario o la contraseña no son correctos. Verifica tus datos e inténtalo de nuevo.',
   bloqueado: `Demasiados intentos fallidos. Por seguridad, espera ${minutosEspera} min antes de volver a intentarlo.`,
   config:
     'Falta configurar SUPABASE_URL y SUPABASE_KEY en las variables de entorno del servidor.',
@@ -186,7 +189,7 @@ const mensajes: Record<string, string> = {
             <span class="text-small font-semibold text-ink">Usuario / Correo electrónico</span>
             <input
               id="login-email"
-              type="email"
+              type="text"
               name="email"
               required
               autocomplete="username"

@@ -22,6 +22,8 @@ https://supa.xn--parroquiachrbelbarranquilla-6hc.com.
 `.env` es privado y no debe versionarse. `SUPABASE_URL` y `SUPABASE_KEY`
 usan la URL de `supa` y la misma clave anónima que sus variantes `PUBLIC_`.
 Ninguna clave `service_role` se expone en el navegador.
+`ADMIN_LOGIN_EMAIL` (solo servidor) asocia el alias de acceso `admin` con
+la cuenta Supabase del propietario; también se admite el correo de esa cuenta.
 
 Configurar `ADMIN_SUBDOMAIN_HOST`, `PUBLIC_ADMIN_SUBDOMAIN_URL`,
 `PUBLIC_SITE_URL` y `PUBLIC_ADMIN_SUBDOMAIN_ONLY=true` según `.env.example`.
