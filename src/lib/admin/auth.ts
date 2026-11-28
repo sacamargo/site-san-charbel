@@ -4,9 +4,8 @@
  * Sin división por roles: cualquier usuario autenticado en el sistema tiene
  * todos los derechos de administración del sitio.
  *
- * Incluye soporte tanto para cuentas de Supabase Auth como para la credencial
- * maestra de acceso inmediato (`admin@parroquiasancharbel.org` / `SanCharbel2026!`,
- * configurable vía `ADMIN_MASTER_EMAIL` y `ADMIN_MASTER_PASSWORD`).
+ * Producción utiliza exclusivamente Supabase Auth. El acceso local opcional
+ * requiere credenciales y secreto explícitos y solo está disponible en desarrollo.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createSupabaseServerClient, hasSupabaseConfig } from '@/lib/supabase/server';
@@ -24,18 +23,15 @@ function readEnv(name: string): string | undefined {
 
 export function getMasterCredentials() {
   return {
-    email: (readEnv('ADMIN_MASTER_EMAIL') ?? 'admin@parroquiasancharbel.org').toLowerCase(),
-    password: readEnv('ADMIN_MASTER_PASSWORD') ?? 'SanCharbel2026!',
+    email: (readEnv('ADMIN_MASTER_EMAIL') ?? '').toLowerCase(),
+    password: readEnv('ADMIN_MASTER_PASSWORD') ?? '',
   };
 }
 
 function getSigningSecret(): string {
-  return (
-    readEnv('ADMIN_SESSION_SECRET') ??
-    readEnv('SUPABASE_KEY') ??
-    readEnv('PUBLIC_SUPABASE_ANON_KEY') ??
-    'san-charbel-admin-hmac-key-2026'
-  );
+  const secret = readEnv('ADMIN_SESSION_SECRET');
+  if (!secret || secret.length < 32) throw new Error('ADMIN_SESSION_SECRET debe tener al menos 32 caracteres.');
+  return secret;
 }
 
 export function createMasterSessionToken(email: string): string {
@@ -46,7 +42,7 @@ export function createMasterSessionToken(email: string): string {
 }
 
 export function verifyMasterSessionToken(token: string | undefined): { email: string } | null {
-  if (!token) return null;
+  if (import.meta.env.PROD || !token) return null;
   try {
     const decoded = Buffer.from(token, 'base64url').toString('utf-8');
     const parts = decoded.split('|');
@@ -68,7 +64,9 @@ export function verifyMasterSessionToken(token: string | undefined): { email: st
 }
 
 export function matchesMasterCredentials(email: string, password: string): boolean {
+  if (import.meta.env.PROD) return false;
   const master = getMasterCredentials();
+  if (!master.email || !master.password || !readEnv('ADMIN_SESSION_SECRET')) return false;
   const normalizedEmail = email.trim().toLowerCase();
   if (normalizedEmail !== master.email) return false;
   const a = Buffer.from(password, 'utf-8');

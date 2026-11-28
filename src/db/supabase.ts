@@ -73,9 +73,12 @@ export const resilientSupabaseFetch: typeof fetch = async (input, init) => {
     });
   }
 
+  // Authenticated RLS results must not be reused for anonymous or other users.
+  const authorization = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('authorization') ?? '';
+  const cacheKey = `${authorization}:${urlStr}`;
   const isCacheableRestGet = method === 'GET' && urlStr.includes('/rest/v1/');
   if (isCacheableRestGet) {
-    const hit = restGetCache.get(urlStr);
+    const hit = restGetCache.get(cacheKey);
     if (hit && Date.now() < hit.expiresAt) {
       return new Response(hit.body, {
         status: hit.status,
@@ -96,7 +99,7 @@ export const resilientSupabaseFetch: typeof fetch = async (input, init) => {
     } else if (isCacheableRestGet) {
       const body = await response.text();
       const headers = Array.from(response.headers.entries());
-      restGetCache.set(urlStr, {
+      restGetCache.set(cacheKey, {
         status: response.status,
         statusText: response.statusText,
         headers,
@@ -120,7 +123,7 @@ let cachedClient: SupabaseClient | null = null;
 let fallbackOnlyClient: SupabaseClient | null = null;
 
 export function getPublicSupabaseClient(): SupabaseClient {
-  if (Date.now() < circuitOpenUntil) {
+  if (!import.meta.env.PROD && Date.now() < circuitOpenUntil) {
     if (!fallbackOnlyClient) fallbackOnlyClient = wrapWithHybridFallback(null);
     return fallbackOnlyClient;
   }

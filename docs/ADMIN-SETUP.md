@@ -2,6 +2,10 @@
 
 Este documento describe cómo configurar, desplegar y administrar el panel de gestión integral de la **Parroquia San Chárbel** (`/admin` o subdominio `admin.*`).
 
+> Producción VPS: consultar [VPS-DEPLOYMENT.md](VPS-DEPLOYMENT.md).
+> El registro público debe permanecer cerrado: toda cuenta de Auth tiene acceso administrativo.
+> Producción usa Supabase Auth y persistencia real, sin credenciales de demostración.
+
 ---
 
 ## 1. Módulos incluidos en el Dashboard

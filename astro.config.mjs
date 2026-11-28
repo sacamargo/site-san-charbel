@@ -1,11 +1,29 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
+import node from '@astrojs/node';
 import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 
+// Vercel define VERCEL=1 durante sus builds: allí se usa su adaptador. En el
+// VPS (y en local) se compila el servidor Node standalone que corre bajo PM2.
+const isVercel = Boolean(process.env.VERCEL);
+
 export default defineConfig({
+  site: 'https://xn--parroquiachrbelbarranquilla-6hc.com',
+  // Hosts de confianza del VPS detrás de Nginx. En Vercel se omite para no
+  // rechazar los dominios de previsualización.
+  ...(isVercel
+    ? {}
+    : {
+        security: {
+          allowedDomains: [
+            { hostname: 'xn--parroquiachrbelbarranquilla-6hc.com', protocol: 'https' },
+            { hostname: 'adminig.xn--parroquiachrbelbarranquilla-6hc.com', protocol: 'https' },
+          ],
+        },
+      }),
   output: 'server',
-  adapter: vercel(),
+  adapter: isVercel ? vercel() : node({ mode: 'standalone' }),
 
   vite: {
     plugins: [tailwindcss()],
