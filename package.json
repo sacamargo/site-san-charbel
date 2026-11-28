@@ -1,7 +1,7 @@
 {
   "name": "site-san-charbel",
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -13,11 +13,21 @@
     "build:vps": "astro build"
   },
   "dependencies": {
-    "@astrojs/node": "11.1.9",
+    "@astrojs/node": "11.1.14",
+    "@astrojs/vercel": "^11.0.22",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.2",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.1.6",
+    "nodemailer": "^10.6.1",
     "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
+  },
+  "overrides": {
+    "@vercel/routing-utils": {
+      "path-to-regexp": "^6.3.0"
+    }
   }
 }

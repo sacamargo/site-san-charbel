@@ -15,6 +15,13 @@ interface ImportMetaEnv {
   readonly PUBLIC_ADMIN_SUBDOMAIN_ONLY?: string;
   readonly RESEND_API_KEY?: string;
   readonly GMAIL_WEBHOOK_URL?: string;
+  readonly RESEND_FROM?: string;
+  readonly SMTP_HOST?: string;
+  readonly SMTP_PORT?: string;
+  readonly SMTP_USER?: string;
+  readonly SMTP_PASS?: string;
+  readonly SMTP_FROM?: string;
+  readonly ADMIN_LOGIN_EMAIL?: string;
 }
 
 interface ImportMeta {

@@ -8,6 +8,7 @@ import Icon from '@/components/ui/Icon.astro';
 import {
   buildGmailComposeUrl,
   buildMailtoUrl,
+  emailChannelStatus,
   sendRequestToGmail,
   type ServiceRequestPayload,
 } from '@/lib/admin/gmail-notify';
@@ -119,6 +120,8 @@ const { data: settings } = await supabase
 const targetGmail =
   settings?.notification_gmail || settings?.email || 'info@parroquiasancharbel.org';
 const webhookUrl = settings?.gmail_webhook_url || '';
+const canales = emailChannelStatus();
+const envioAutomatico = canales.smtp || canales.resend || canales.webhookEnv || Boolean(webhookUrl);
 
 let query = supabase
   .from('service_requests')
@@ -177,7 +180,15 @@ const etiquetasEstado: Record<string, string> = {
       Correo Gmail receptor de formularios
     </h2>
     <p class="mt-1 text-small text-ink-soft">
-      Define a qué cuenta de Gmail se envían y reenvían las solicitudes recibidas en la página web.
+      Define a qué correo (Gmail u otro proveedor) se envían y reenvían las solicitudes recibidas en la página web.
+    </p>
+    <p
+      class={`mt-3 rounded-card border px-4 py-2.5 text-small font-semibold ${envioAutomatico ? 'border-olive-700/30 bg-sand-soft text-ink' : 'border-gold-300 bg-gold-100 text-gold-600'}`}
+      role="status"
+    >
+      {envioAutomatico
+        ? `Envío automático activo${canales.smtp ? ' (SMTP del servidor)' : ''}: cada formulario llega a ${targetGmail}${canales.smtp ? ' y el solicitante recibe un acuse de recibo' : ''}.`
+        : 'Envío automático inactivo: las solicitudes se guardan aquí y puedes reenviarlas con el botón de Gmail. Para activarlo, configura SMTP en el servidor o un Webhook de Apps Script.'}
     </p>
 
     <form method="POST" class="mt-4 grid gap-4 sm:grid-cols-2">

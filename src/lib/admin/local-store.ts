@@ -39,6 +39,11 @@ interface StoreData {
 
 const GLOBAL_KEY = '__sanCharbelCmsStoreV1';
 
+const PROD_READ_ONLY_ERROR = {
+  message: 'Supabase no está disponible. Intenta de nuevo más tarde.',
+  code: 'SUPABASE_UNAVAILABLE',
+};
+
 function buildInitialStore(): StoreData {
   const now = new Date().toISOString();
 
@@ -510,6 +515,12 @@ class HybridQueryBuilder {
       };
     }
 
+    // En producción sin Supabase solo se sirven lecturas de los datos
+    // versionados: nunca se confirma una escritura guardada en memoria.
+    if (import.meta.env.PROD) {
+      return { data: null, error: PROD_READ_ONLY_ERROR };
+    }
+
     if (this.operation === 'insert') {
       const items = Array.isArray(this.payload) ? this.payload : [this.payload];
       const inserted = items.map((item) => ({
@@ -658,6 +669,7 @@ function wrapStorageBucket(bucket: string, remoteBucket: any) {
           // Caer a almacenamiento en memoria (data URL)
         }
       }
+      if (import.meta.env.PROD) return { data: null, error: PROD_READ_ONLY_ERROR };
 
       try {
         const safePath = path.replace(/\.\./g, '').replace(/^\/+/, '');
@@ -695,6 +707,7 @@ function wrapStorageBucket(bucket: string, remoteBucket: any) {
     },
 
     async remove(paths: string[]) {
+      if (import.meta.env.PROD && !remoteBucket) return { data: null, error: PROD_READ_ONLY_ERROR };
       if (remoteBucket && typeof remoteBucket.remove === 'function') {
         try {
           await remoteBucket.remove(paths);
@@ -714,11 +727,10 @@ function wrapStorageBucket(bucket: string, remoteBucket: any) {
 }
 
 export function wrapWithHybridFallback(client: SupabaseClient | null): SupabaseClient {
-  // Production must never acknowledge writes stored only in process memory.
-  if (import.meta.env.PROD) {
-    if (!client) throw new Error('Supabase no está disponible. Intenta de nuevo más tarde.');
-    return client;
-  }
+  // Producción con Supabase: siempre el cliente real, sin respaldo en memoria.
+  // Producción sin Supabase: lecturas de los datos versionados y escrituras
+  // rechazadas (ver PROD_READ_ONLY_ERROR), para que el sitio público no caiga.
+  if (import.meta.env.PROD && client) return client;
   const target = (client ?? {}) as SupabaseClient;
 
   return new Proxy(target, {

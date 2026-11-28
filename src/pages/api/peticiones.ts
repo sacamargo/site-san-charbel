@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getPublicSupabaseClient } from '@/db/supabase';
 import {
   buildGmailComposeUrl,
+  sendRequestConfirmation,
   sendRequestToGmail,
   type ServiceRequestPayload,
 } from '@/lib/admin/gmail-notify';
@@ -125,6 +126,7 @@ export const POST: APIRoute = async ({ request, redirect, url }) => {
     targetGmail: settings.notificationGmail,
     webhookUrl: settings.gmailWebhookUrl,
   });
+  const confirmationSent = await sendRequestConfirmation(payload, settings.notificationGmail);
 
   const gmailFallbackUrl = buildGmailComposeUrl(
     settings.notificationGmail,
@@ -137,6 +139,7 @@ export const POST: APIRoute = async ({ request, redirect, url }) => {
       JSON.stringify({
         ok: true,
         notifiedAutomatically: notifyResult.sent,
+        confirmationSent,
         notificationGmail: settings.notificationGmail,
         gmailComposeUrl: gmailFallbackUrl,
       }),

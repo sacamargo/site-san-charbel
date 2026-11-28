@@ -98,8 +98,105 @@ export function buildMailtoUrl(toEmail: string, req: ServiceRequestPayload): str
   return `mailto:${encodeURIComponent(toEmail)}?${params.toString().replace(/\+/g, '%20')}`;
 }
 
+/** Lee variables de servidor en tiempo de ejecución (PM2 `--env-file`) o de build. */
+function serverEnv(name: string): string {
+  const fromProcess = typeof process !== 'undefined' ? process.env?.[name] : undefined;
+  const fromImport = (import.meta.env as Record<string, string | undefined>)[name];
+  return (fromProcess ?? fromImport ?? '').trim();
+}
+
+const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+
+/** Correo con forma válida y sin caracteres que permitan inyectar cabeceras. */
+export function isSafeEmail(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.length <= 254 && EMAIL_RE.test(value.trim());
+}
+
+type SmtpTransport = { sendMail: (msg: Record<string, unknown>) => Promise<unknown> };
+let smtpTransport: SmtpTransport | null | undefined;
+
 /**
- * Intenta enviar automáticamente la solicitud al correo Gmail configurado.
+ * Transporte SMTP configurado por variables de entorno (Gmail con contraseña
+ * de aplicación, correo del hosting, etc.). `null` si no está configurado.
+ */
+async function getSmtpTransport(): Promise<SmtpTransport | null> {
+  if (smtpTransport !== undefined) return smtpTransport;
+  const host = serverEnv('SMTP_HOST');
+  const user = serverEnv('SMTP_USER');
+  const pass = serverEnv('SMTP_PASS');
+  if (!host || !user || !pass) {
+    smtpTransport = null;
+    return null;
+  }
+  const port = Number(serverEnv('SMTP_PORT') || 465);
+  const { createTransport } = await import('nodemailer');
+  smtpTransport = createTransport({
+    host,
+    port,
+    secure: port === 465,
+    requireTLS: port !== 465,
+    auth: { user, pass },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  }) as unknown as SmtpTransport;
+  return smtpTransport;
+}
+
+function smtpFrom(): string {
+  const from = serverEnv('SMTP_FROM') || serverEnv('SMTP_USER');
+  return `Parroquia San Chárbel <${from}>`;
+}
+
+/** Canales automáticos de correo disponibles en este servidor. */
+export function emailChannelStatus() {
+  return {
+    smtp: Boolean(serverEnv('SMTP_HOST') && serverEnv('SMTP_USER') && serverEnv('SMTP_PASS')),
+    resend: Boolean(serverEnv('RESEND_API_KEY') && serverEnv('RESEND_FROM')),
+    webhookEnv: Boolean(serverEnv('GMAIL_WEBHOOK_URL')),
+  };
+}
+
+/**
+ * Acuse de recibo al feligrés: confirma que la parroquia recibió su solicitud
+ * (la fecha y disponibilidad se confirman después). Solo por SMTP.
+ */
+export async function sendRequestConfirmation(
+  req: ServiceRequestPayload,
+  parishEmail: string,
+): Promise<boolean> {
+  if (!isSafeEmail(req.email)) return false;
+  const transport = await getSmtpTransport();
+  if (!transport) return false;
+  try {
+    await transport.sendMail({
+      from: smtpFrom(),
+      to: req.email.trim(),
+      replyTo: isSafeEmail(parishEmail) ? parishEmail : undefined,
+      subject: `Recibimos tu solicitud — ${req.servicio_nombre}`,
+      text: [
+        `Hola ${req.nombre_solicitante}:`,
+        '',
+        `La Parroquia San Chárbel recibió tu solicitud sobre "${req.servicio_nombre}".`,
+        'El despacho parroquial la revisará y se comunicará contigo para confirmar fecha y disponibilidad.',
+        '',
+        'Este correo solo confirma la recepción; todavía no es una reserva confirmada.',
+        '',
+        'Parroquia San Chárbel — Villa Carolina, Barranquilla',
+      ].join('\n'),
+    });
+    return true;
+  } catch (err) {
+    console.error('[gmail-notify] Error enviando acuse de recibo:', (err as Error)?.message);
+    return false;
+  }
+}
+
+/**
+ * Intenta enviar automáticamente la solicitud al correo configurado en el
+ * panel (`/admin/contacto`). Orden: SMTP → webhook (Apps Script) → Resend.
  * Nunca lanza excepción para no bloquear el guardado en base de datos.
  */
 export async function sendRequestToGmail(
@@ -108,15 +205,33 @@ export async function sendRequestToGmail(
     targetGmail?: string | null;
     webhookUrl?: string | null;
   } = {},
-): Promise<{ sent: boolean; channel: 'webhook' | 'resend' | 'none' }> {
-  const toEmail =
-    options.targetGmail?.trim() ||
-    'info@parroquiasancharbel.org';
+): Promise<{ sent: boolean; channel: 'smtp' | 'webhook' | 'resend' | 'none' }> {
+  const toEmail = isSafeEmail(options.targetGmail)
+    ? options.targetGmail.trim()
+    : serverEnv('SMTP_FROM') || serverEnv('SMTP_USER') || 'info@parroquiasancharbel.org';
+  const replyTo = isSafeEmail(req.email) ? req.email.trim() : undefined;
 
   const webhookUrl =
     options.webhookUrl?.trim() ||
-    import.meta.env.GMAIL_WEBHOOK_URL?.trim() ||
+    serverEnv('GMAIL_WEBHOOK_URL') ||
     '';
+
+  // 0. SMTP propio (recomendado)
+  const transport = await getSmtpTransport();
+  if (transport) {
+    try {
+      await transport.sendMail({
+        from: smtpFrom(),
+        to: toEmail,
+        replyTo,
+        subject: formatRequestEmailSubject(req),
+        text: formatRequestEmailBody(req),
+      });
+      return { sent: true, channel: 'smtp' };
+    } catch (err) {
+      console.error('[gmail-notify] Error en SMTP:', (err as Error)?.message);
+    }
+  }
 
   const subject = formatRequestEmailSubject(req);
   const text = formatRequestEmailBody(req);
@@ -129,7 +244,7 @@ export async function sendRequestToGmail(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           to: toEmail,
-          replyTo: req.email,
+          replyTo,
           subject,
           text,
           request: req,
@@ -145,8 +260,9 @@ export async function sendRequestToGmail(
   }
 
   // 2. Resend API (si RESEND_API_KEY está configurada)
-  const resendKey = import.meta.env.RESEND_API_KEY?.trim();
-  if (resendKey) {
+  const resendKey = serverEnv('RESEND_API_KEY');
+  const resendFrom = serverEnv('RESEND_FROM');
+  if (resendKey && resendFrom) {
     try {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -155,9 +271,9 @@ export async function sendRequestToGmail(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: 'Parroquia San Chárbel <notificaciones@parroquiasancharbel.org>',
+          from: `Parroquia San Chárbel <${resendFrom}>`,
           to: [toEmail],
-          reply_to: req.email,
+          reply_to: replyTo,
           subject,
           text,
         }),
