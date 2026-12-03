@@ -8,6 +8,15 @@ Regla: todo cambio pasa primero por GitHub (rama → PR hacia `development`) y
 solo después se despliega en el VPS desde el remoto. Cada entrada se refleja
 también en el manual vivo de la plataforma.
 
+## [Sin publicar]
+
+### Añadido
+- Panel `/admin/servicios`: botón «Editar» en cada servicio registrado con un
+  formulario precargado (nombre, icono, categoría, descripción corta,
+  introducción, pasos y modalidad de atención). Los campos vacíos se precargan
+  con el texto por defecto que muestra el sitio público. El slug no cambia, así
+  que `/servicios/<slug>` sigue funcionando tras renombrar.
+
 ## [0.2.0] — 2026-11-28
 
 ### Seguridad
